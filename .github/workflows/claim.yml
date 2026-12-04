@@ -1,0 +1,107 @@
+name: Claim Epic free games
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "10 23 * * 4,5"
+
+concurrency:
+  group: epic-claimer
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  claim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PERSIST_KEY: ${{ secrets.PERSIST_KEY }}
+      STATE_FILE: ${{ github.workspace }}/.state/volumes.tar.gz.enc
+    steps:
+      - name: Check secrets
+        env:
+          EPIC_EMAIL: ${{ secrets.EPIC_EMAIL }}
+          EPIC_PASSWORD: ${{ secrets.EPIC_PASSWORD }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          missing=0
+          for name in EPIC_EMAIL EPIC_PASSWORD GEMINI_API_KEY PERSIST_KEY; do
+            [ -n "${!name}" ] || { echo "::error::Missing repository secret $name"; missing=1; }
+          done
+          exit $missing
+
+      - name: Clone epic-awesome-gamer
+        run: git clone --depth 1 https://github.com/QIN2DIM/epic-awesome-gamer.git epic-gamer-src
+
+      - name: Restore encrypted state
+        id: restore
+        uses: actions/cache/restore@v4
+        with:
+          path: .state
+          key: epic-state-${{ github.run_id }}
+          restore-keys: epic-state-
+
+      - name: Decrypt state
+        if: steps.restore.outputs.cache-matched-key != ''
+        run: |
+          mkdir -p epic-gamer-src/app
+          if openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PERSIST_KEY -in "$STATE_FILE" \
+              | tar -xzf - -C epic-gamer-src/app; then
+            echo "Restored state from ${{ steps.restore.outputs.cache-matched-key }}"
+          else
+            echo "::warning::Could not decrypt cached state (PERSIST_KEY changed?), starting fresh"
+            rm -rf epic-gamer-src/app/volumes
+          fi
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: epic-gamer-src/uv.lock
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: epic-gamer-src/pyproject.toml
+
+      - name: Install dependencies
+        working-directory: epic-gamer-src
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libxml2-dev libxslt-dev
+          uv sync
+          for i in 1 2 3; do uv run camoufox fetch && break || { [ $i -eq 3 ] && exit 1; sleep 5; }; done
+
+      - name: Claim free games
+        working-directory: epic-gamer-src
+        env:
+          EPIC_EMAIL: ${{ secrets.EPIC_EMAIL }}
+          EPIC_PASSWORD: ${{ secrets.EPIC_PASSWORD }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ENABLE_APSCHEDULER: false
+          TZ: Asia/Shanghai
+        run: xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24' uv run app/deploy.py
+
+      - name: Encrypt state
+        id: encrypt
+        if: always() && hashFiles('epic-gamer-src/app/volumes/**') != ''
+        run: |
+          mkdir -p "$(dirname "$STATE_FILE")"
+          tar -czf - -C epic-gamer-src/app --exclude=volumes/record volumes \
+            | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:PERSIST_KEY -out "$STATE_FILE"
+          ls -lh "$STATE_FILE"
+
+      - name: Save encrypted state
+        if: always() && steps.encrypt.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: .state
+          key: epic-state-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Keep scheduled workflow enabled
+        if: always() && github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/claim.yml/enable"
