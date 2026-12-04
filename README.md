@@ -12,10 +12,16 @@
 |---|---|
 | `EPIC_EMAIL` | Epic 账号（需关闭两步验证） |
 | `EPIC_PASSWORD` | Epic 密码 |
-| `GEMINI_API_KEY` | 用于过 hCaptcha，可在 [Google AI Studio](https://aistudio.google.com/apikey) 免费申请 |
 | `PERSIST_KEY` | 加密缓存用的随机密钥，用 `openssl rand -base64 32` 生成 |
 
 配置完成后，在 Actions 页面手动运行一次 “Claim Epic free games”。之后每周四、周五 23:10 UTC（北京时间周五、周六 07:10）自动运行。
+
+## hCaptcha 识别模型
+
+默认用 [Kilo AI](https://kilo.ai) 网关的免费视觉模型 `nvidia/nemotron-3.5-super-vl:free`（与 [our-free-model](https://github.com/Ebony-Vinyl/dsh-our-free-model) 的 Kilo 免费池相同），无需 key。免费池的请求可能被上游记录，这里只发送验证码图片。
+
+- 换模型：在 Settings → Variables → Actions 添加 `CAPTCHA_LLM_MODEL`，如 `openrouter/free`。
+- 改回 Gemini：添加 Secret `GEMINI_API_KEY`（[Google AI Studio](https://aistudio.google.com/apikey) 免费申请），设置后自动使用 Gemini。
 
 ## 说明
 

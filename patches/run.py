@@ -1,0 +1,13 @@
+"""Entry point: route hCaptcha solving to a free model unless GEMINI_API_KEY is set."""
+
+import os
+import runpy
+from pathlib import Path
+
+if not os.environ.get("GEMINI_API_KEY"):
+    os.environ["GEMINI_API_KEY"] = "unused-free-model-mode"
+    import kilo_provider
+
+    kilo_provider.install()
+
+runpy.run_path(str(Path(__file__).with_name("deploy.py")), run_name="__main__")

@@ -25,16 +25,22 @@ jobs:
         env:
           EPIC_EMAIL: ${{ secrets.EPIC_EMAIL }}
           EPIC_PASSWORD: ${{ secrets.EPIC_PASSWORD }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           missing=0
-          for name in EPIC_EMAIL EPIC_PASSWORD GEMINI_API_KEY PERSIST_KEY; do
+          for name in EPIC_EMAIL EPIC_PASSWORD PERSIST_KEY; do
             [ -n "${!name}" ] || { echo "::error::Missing repository secret $name"; missing=1; }
           done
           exit $missing
 
+      - uses: actions/checkout@v4
+        with:
+          path: self
+          persist-credentials: false
+
       - name: Clone epic-awesome-gamer
-        run: git clone --depth 1 https://github.com/QIN2DIM/epic-awesome-gamer.git epic-gamer-src
+        run: |
+          git clone --depth 1 https://github.com/QIN2DIM/epic-awesome-gamer.git epic-gamer-src
+          cp self/patches/*.py epic-gamer-src/app/
 
       - name: Restore encrypted state
         id: restore
@@ -79,9 +85,10 @@ jobs:
           EPIC_EMAIL: ${{ secrets.EPIC_EMAIL }}
           EPIC_PASSWORD: ${{ secrets.EPIC_PASSWORD }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CAPTCHA_LLM_MODEL: ${{ vars.CAPTCHA_LLM_MODEL }}
           ENABLE_APSCHEDULER: false
           TZ: Asia/Shanghai
-        run: xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24' uv run app/deploy.py
+        run: xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24' uv run app/run.py
 
       - name: Encrypt state
         id: encrypt
