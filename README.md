@@ -16,6 +16,15 @@
 
 配置完成后，在 Actions 页面手动运行一次 “Claim Epic free games”。之后每周四、周五 23:10 UTC（北京时间周五、周六 07:10）自动运行。
 
+## 对上游的补丁
+
+`patches/` 下的文件会在运行时复制进上游的 `app/` 目录：
+
+- `epic_patches.py`：适配 Epic 商店新界面。免费游戏改为点击 “Get” → “Add to library” 领取；登录时如果出现 “Welcome back” 账号选择页，直接选中已记住的账号。
+- `kilo_provider.py`：把 hcaptcha-challenger 的 Gemini 调用转发到免费视觉模型。
+- `fetch_camoufox.py`：下载 Camoufox 时带上 GitHub token，避免 API 限流。
+- 工作流会把 hcaptcha-challenger 升级到最新版（0.18.10 无法解析当前的 hCaptcha 数据）。
+
 ## hCaptcha 识别模型
 
 默认用 [Kilo AI](https://kilo.ai) 网关的免费视觉模型 `nvidia/nemotron-3.5-super-vl:free`（与 [our-free-model](https://github.com/Ebony-Vinyl/dsh-our-free-model) 的 Kilo 免费池相同），无需 key。免费池的请求可能被上游记录，这里只发送验证码图片。

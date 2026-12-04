@@ -1,4 +1,4 @@
-"""Entry point: route hCaptcha solving to a free model unless GEMINI_API_KEY is set."""
+"""Entry point: apply Epic UI fixes, route hCaptcha to a free model unless GEMINI_API_KEY is set."""
 
 import os
 import runpy
@@ -9,5 +9,9 @@ if not os.environ.get("GEMINI_API_KEY"):
     import kilo_provider
 
     kilo_provider.install()
+
+import epic_patches
+
+epic_patches.install()
 
 runpy.run_path(str(Path(__file__).with_name("deploy.py")), run_name="__main__")

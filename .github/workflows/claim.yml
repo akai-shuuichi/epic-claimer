@@ -73,11 +73,14 @@ jobs:
 
       - name: Install dependencies
         working-directory: epic-gamer-src
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb libxml2-dev libxslt-dev
+          uv lock --upgrade-package hcaptcha-challenger
           uv sync
-          for i in 1 2 3; do uv run camoufox fetch && break || { [ $i -eq 3 ] && exit 1; sleep 5; }; done
+          for i in 1 2 3; do uv run app/fetch_camoufox.py && break || { [ $i -eq 3 ] && exit 1; sleep 5; }; done
 
       - name: Claim free games
         working-directory: epic-gamer-src
