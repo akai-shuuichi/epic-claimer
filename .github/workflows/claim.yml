@@ -50,25 +50,24 @@ jobs:
           key: epic-state-${{ github.run_id }}
           restore-keys: epic-state-
 
-      - name: Fetch seed state
-        if: steps.restore.outputs.cache-matched-key == ''
+      - name: Decrypt state
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p "$(dirname "$STATE_FILE")"
-          gh release download seed-state -R "$GITHUB_REPOSITORY" -p seed-state.tar.gz.enc -O "$STATE_FILE" \
-            && echo "SEEDED=1" >> "$GITHUB_ENV" || echo "No seed state, logging in from scratch"
-
-      - name: Decrypt state
-        if: steps.restore.outputs.cache-matched-key != '' || env.SEEDED == '1'
-        run: |
-          mkdir -p epic-gamer-src/app
-          if openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PERSIST_KEY -in "$STATE_FILE" \
-              | tar -xzf - -C epic-gamer-src/app; then
-            echo "Restored state from ${{ steps.restore.outputs.cache-matched-key || 'seed-state release' }}"
+          app=epic-gamer-src/app
+          restore() {
+            rm -rf "$app/volumes"
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PERSIST_KEY -in "$1" \
+              | tar -xzf - -C "$app" && [ -f "$app/volumes/.logged_in" ]
+          }
+          if [ -f "$STATE_FILE" ] && restore "$STATE_FILE"; then
+            echo "Restored state from ${{ steps.restore.outputs.cache-matched-key }}"
+          elif gh release download seed-state -R "$GITHUB_REPOSITORY" -p seed-state.tar.gz.enc -O "$RUNNER_TEMP/seed.enc" \
+              && restore "$RUNNER_TEMP/seed.enc"; then
+            echo "Restored state from seed-state release"
           else
-            echo "::warning::Could not decrypt cached state (PERSIST_KEY changed?), starting fresh"
-            rm -rf epic-gamer-src/app/volumes
+            rm -rf "$app/volumes"
+            echo "::warning::No usable saved state (PERSIST_KEY changed or never logged in), starting fresh"
           fi
 
       - uses: astral-sh/setup-uv@v6
@@ -123,7 +122,7 @@ jobs:
         id: encrypt
         if: always()
         run: |
-          [ -d epic-gamer-src/app/volumes/user_data ] || { echo "::error::No browser state to save"; exit 1; }
+          [ -f epic-gamer-src/app/volumes/.logged_in ] || { echo "Not logged in, keeping previous state"; exit 1; }
           mkdir -p "$(dirname "$STATE_FILE")"
           tar -czf - -C epic-gamer-src/app --exclude=volumes/record volumes \
             | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:PERSIST_KEY -out "$STATE_FILE"

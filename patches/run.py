@@ -17,5 +17,11 @@ epic_patches.install()
 
 runpy.run_path(str(Path(__file__).with_name("deploy.py")), run_name="__main__")
 
+marker = Path(__file__).with_name("volumes") / ".logged_in"
+if epic_patches.RESULT["logged_in"]:
+    marker.touch()
+else:
+    marker.unlink(missing_ok=True)
+
 if not epic_patches.RESULT["logged_in"] or epic_patches.RESULT["claim_failed"]:
     sys.exit(f"Epic claim failed: {epic_patches.RESULT}")
