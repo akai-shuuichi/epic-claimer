@@ -50,13 +50,22 @@ jobs:
           key: epic-state-${{ github.run_id }}
           restore-keys: epic-state-
 
+      - name: Fetch seed state
+        if: steps.restore.outputs.cache-matched-key == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$(dirname "$STATE_FILE")"
+          gh release download seed-state -R "$GITHUB_REPOSITORY" -p seed-state.tar.gz.enc -O "$STATE_FILE" \
+            && echo "SEEDED=1" >> "$GITHUB_ENV" || echo "No seed state, logging in from scratch"
+
       - name: Decrypt state
-        if: steps.restore.outputs.cache-matched-key != ''
+        if: steps.restore.outputs.cache-matched-key != '' || env.SEEDED == '1'
         run: |
           mkdir -p epic-gamer-src/app
           if openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:PERSIST_KEY -in "$STATE_FILE" \
               | tar -xzf - -C epic-gamer-src/app; then
-            echo "Restored state from ${{ steps.restore.outputs.cache-matched-key }}"
+            echo "Restored state from ${{ steps.restore.outputs.cache-matched-key || 'seed-state release' }}"
           else
             echo "::warning::Could not decrypt cached state (PERSIST_KEY changed?), starting fresh"
             rm -rf epic-gamer-src/app/volumes
@@ -93,10 +102,28 @@ jobs:
           TZ: Asia/Shanghai
         run: xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24' uv run app/run.py
 
+      - name: Encrypt debug bundle
+        if: always()
+        working-directory: epic-gamer-src/app
+        run: |
+          mkdir -p "$RUNNER_TEMP/debug"
+          tar -czf - --ignore-failed-read volumes/screenshots volumes/logs volumes/record 2>/dev/null \
+            | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:PERSIST_KEY -out "$RUNNER_TEMP/debug/debug.tar.gz.enc" || true
+
+      - name: Upload debug bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-encrypted
+          path: ${{ runner.temp }}/debug
+          retention-days: 3
+          if-no-files-found: ignore
+
       - name: Encrypt state
         id: encrypt
-        if: always() && hashFiles('epic-gamer-src/app/volumes/**') != ''
+        if: always()
         run: |
+          [ -d epic-gamer-src/app/volumes/user_data ] || { echo "::error::No browser state to save"; exit 1; }
           mkdir -p "$(dirname "$STATE_FILE")"
           tar -czf - -C epic-gamer-src/app --exclude=volumes/record volumes \
             | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:PERSIST_KEY -out "$STATE_FILE"

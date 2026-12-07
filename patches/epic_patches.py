@@ -8,6 +8,7 @@
 
 import asyncio
 import re
+import time
 from contextlib import suppress
 
 from loguru import logger
@@ -17,15 +18,15 @@ from services import epic_games_service as games_mod
 
 URL_CLAIM = games_mod.URL_CLAIM
 OWNED = re.compile(r"^(In Library|Owned)$")
+URL_LOGIN = "https://www.epicgames.com/account/personal?lang=en-US&productName=egs&sessionInvalidated=true"
+
+RESULT = {"logged_in": False, "claim_failed": False}
 
 
 async def _is_store_logged_in(page) -> bool:
     with suppress(Exception):
         return await page.locator("//egs-navigation").get_attribute("isloggedin", timeout=15000) == "true"
     return False
-
-
-_orig_login = auth_mod.EpicAuthorization._login
 
 
 async def _login(self) -> bool | None:
@@ -39,7 +40,58 @@ async def _login(self) -> bool | None:
         if await _is_store_logged_in(page):
             logger.success("Login success (remembered account)")
             return True
-    return await _orig_login(self)
+    return await _form_login(self)
+
+
+async def _form_login(self) -> bool | None:
+    """Email and password sit on one form; Continue reveals Sign in, which may raise hCaptcha."""
+    page = self.page
+    settings = auth_mod.settings
+    agent = auth_mod.AgentV(page=page, agent_config=settings)
+    logger.debug("Login with email and password")
+    try:
+        await page.goto(URL_LOGIN, wait_until="domcontentloaded")
+        await page.locator("#email").fill(settings.EPIC_EMAIL, timeout=30000)
+        password = page.locator("#password")
+        if await password.is_visible():
+            await password.fill(settings.EPIC_PASSWORD.get_secret_value())
+        await page.click("#continue")
+
+        sign_in = page.locator("#sign-in")
+        challenge = asyncio.create_task(agent.wait_for_challenge())
+        try:
+            await sign_in.wait_for(state="visible", timeout=90000)
+            if not await password.input_value():
+                await password.fill(settings.EPIC_PASSWORD.get_secret_value())
+            await sign_in.click()
+            await page.wait_for_url(lambda u: "/id/login" not in u, timeout=120000)
+        finally:
+            challenge.cancel()
+        logger.success("Login success")
+
+        with suppress(Exception):
+            await asyncio.wait_for(self._handle_right_account_validation(), timeout=30)
+        return True
+    except Exception as err:
+        logger.warning(f"Login failed: {err}")
+        sr = auth_mod.SCREENSHOTS_DIR.joinpath("authorization")
+        sr.mkdir(parents=True, exist_ok=True)
+        with suppress(Exception):
+            await page.screenshot(path=sr.joinpath(f"login-{int(time.time())}.png"))
+        return None
+
+
+_orig_invoke = auth_mod.EpicAuthorization.invoke
+
+
+async def invoke(self):
+    result = await _orig_invoke(self)
+    with suppress(Exception):
+        await self.page.goto(URL_CLAIM, wait_until="domcontentloaded")
+    RESULT["logged_in"] = await _is_store_logged_in(self.page)
+    if not RESULT["logged_in"]:
+        logger.error("Not logged in to Epic Games")
+    return result
 
 
 async def _sidebar_owned(page) -> bool:
@@ -87,9 +139,11 @@ async def collect_weekly_games(self, promotions):
     if all(results):
         logger.success("🎉 Successfully collected all weekly games")
     else:
+        RESULT["claim_failed"] = True
         logger.warning("Failed to collect all weekly games")
 
 
 def install() -> None:
     auth_mod.EpicAuthorization._login = _login
+    auth_mod.EpicAuthorization.invoke = invoke
     games_mod.EpicGames.collect_weekly_games = collect_weekly_games
