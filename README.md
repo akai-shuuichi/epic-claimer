@@ -15,3 +15,4 @@ Settings → Secrets and variables → Actions 中按工作流里 `Check secrets
 - `patches/` 为运行时补丁。
 - cache 长期未使用会被清除，届时会重新初始化。
 - 更换 `PERSIST_KEY` 会使旧缓存失效。
+- 如果 Epic 要求人工验证，工作流会停止，不会自动解验证码。

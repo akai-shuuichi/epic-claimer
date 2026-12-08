@@ -1,15 +1,8 @@
 """Entry point."""
 
-import os
 import runpy
 import sys
 from pathlib import Path
-
-if not os.environ.get("GEMINI_API_KEY"):
-    os.environ["GEMINI_API_KEY"] = "unused-free-model-mode"
-    import free_provider
-
-    free_provider.install()
 
 import runtime_patch
 

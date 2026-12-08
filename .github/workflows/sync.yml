@@ -95,8 +95,6 @@ jobs:
         env:
           EPIC_EMAIL: ${{ secrets.EPIC_EMAIL }}
           EPIC_PASSWORD: ${{ secrets.EPIC_PASSWORD }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          CAPTCHA_LLM_MODEL: ${{ vars.CAPTCHA_LLM_MODEL }}
           ENABLE_APSCHEDULER: false
           TZ: Asia/Shanghai
         run: xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24' uv run app/run.py
