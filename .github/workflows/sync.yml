@@ -88,7 +88,7 @@ jobs:
           sudo apt-get install -y xvfb libxml2-dev libxslt-dev
           uv lock --upgrade-package hcaptcha-challenger
           uv sync
-          for i in 1 2 3; do uv run app/fetch_camoufox.py && break || { [ $i -eq 3 ] && exit 1; sleep 5; }; done
+          for i in 1 2 3; do uv run app/fetch_browser.py && break || { [ $i -eq 3 ] && exit 1; sleep 5; }; done
 
       - name: Run sync
         working-directory: upstream-src
