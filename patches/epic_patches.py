@@ -98,9 +98,26 @@ async def _sidebar_owned(page) -> bool:
     return await page.get_by_role("button", name=OWNED).count() > 0
 
 
-async def _claim_one(page, url: str) -> bool:
+async def _pick_remembered_account(page) -> bool:
+    """Purchases can bounce to the "Welcome back" picker even when the store shows logged in."""
+    if "/id/login" not in page.url:
+        return False
+    row = page.locator("[id^='account-']").first
+    await row.wait_for(state="visible", timeout=15000)
+    await row.click()
+    await page.wait_for_url(lambda u: "/id/login" not in u, timeout=60000)
+    logger.debug("Re-authenticated via remembered account")
+    return True
+
+
+async def _wait_sidebar(page) -> None:
+    with suppress(Exception):
+        await page.get_by_role("button", name=re.compile(r"^(Get|In Library|Owned)$")).first.wait_for(timeout=20000)
+
+
+async def _claim_one(page, url: str, reauth: bool = True) -> bool:
     await page.goto(url, wait_until="load")
-    await page.wait_for_timeout(3000)
+    await _wait_sidebar(page)
     if await _sidebar_owned(page):
         logger.success(f"Already in the library - {url}")
         return True
@@ -110,6 +127,9 @@ async def _claim_one(page, url: str) -> bool:
         logger.warning(f"No Get button, not claimable - {url}")
         return False
     await get_btn.first.click()
+    await page.wait_for_timeout(3000)
+    if reauth and await _pick_remembered_account(page):
+        return await _claim_one(page, url, reauth=False)
     await games_mod.EpicGames._agree_license(page)
 
     checkout = page.frame_locator("iframe[src*='/checkout']")
@@ -126,7 +146,7 @@ async def _claim_one(page, url: str) -> bool:
     for _ in range(6):
         await page.wait_for_timeout(5000)
         await page.goto(url, wait_until="load")
-        await page.wait_for_timeout(3000)
+        await _wait_sidebar(page)
         if await _sidebar_owned(page):
             logger.success(f"🎉 Claimed - {url}")
             return True
@@ -135,7 +155,13 @@ async def _claim_one(page, url: str) -> bool:
 
 
 async def collect_weekly_games(self, promotions):
-    results = [await _claim_one(self.page, p.url) for p in promotions]
+    results = []
+    for p in promotions:
+        try:
+            results.append(await _claim_one(self.page, p.url))
+        except Exception as err:
+            logger.error(f"Claim failed - {p.url}: {err}")
+            results.append(False)
     if all(results):
         logger.success("🎉 Successfully collected all weekly games")
     else:
