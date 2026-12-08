@@ -114,7 +114,7 @@ class _AsyncModels:
             messages[-1]["content"].append(
                 {"type": "text", "text": f"Answer with exactly one of: {options}. Output only that value."}
             )
-        headers = {"http-referer": "https://kilo.ai/", "x-title": "epic-claimer"}
+        headers = {"http-referer": "https://kilo.ai/", "x-title": "weekly-freebie"}
         if API_KEY:
             headers["authorization"] = f"Bearer {API_KEY}"
 

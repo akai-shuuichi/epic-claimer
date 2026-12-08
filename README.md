@@ -1,4 +1,4 @@
-# epic-claimer
+# weekly-freebie
 
 用 GitHub Actions 定时运行 [epic-awesome-gamer](https://github.com/QIN2DIM/epic-awesome-gamer)，自动领取 Epic 每周免费游戏。
 
