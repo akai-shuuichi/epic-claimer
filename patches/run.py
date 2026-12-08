@@ -1,8 +1,11 @@
 """Entry point."""
 
+import os
 import runpy
 import sys
 from pathlib import Path
+
+os.environ.setdefault("GEMINI_API_KEY", "manual-verification-only")
 
 import runtime_patch
 
