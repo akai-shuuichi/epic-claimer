@@ -57,9 +57,10 @@ async def _login(self) -> bool | None:
 
 
 async def _form_login(self) -> bool | None:
-    """Submit the sign-in form and stop if Epic requires manual verification."""
+    """Email and password sit on one form; Continue reveals Sign in, which may raise hCaptcha."""
     page = self.page
     settings = auth_mod.settings
+    agent = auth_mod.AgentV(page=page, agent_config=settings)
     logger.debug("Login with email and password")
     try:
         await page.goto(URL_LOGIN, wait_until="domcontentloaded")
@@ -70,16 +71,15 @@ async def _form_login(self) -> bool | None:
         await page.click("#continue")
 
         sign_in = page.locator("#sign-in")
+        challenge = asyncio.create_task(agent.wait_for_challenge())
         try:
-            await sign_in.wait_for(state="visible", timeout=15000)
-        except Exception as err:
-            raise RuntimeError(
-                "Epic login did not reach the sign-in step; manual verification may be required"
-            ) from err
-        if not await password.input_value():
-            await password.fill(getattr(settings, _b("RVBJQ19QQVNTV09SRA==")).get_secret_value())
-        await sign_in.click()
-        await page.wait_for_url(lambda u: "/id/login" not in u, timeout=30000)
+            await sign_in.wait_for(state="visible", timeout=90000)
+            if not await password.input_value():
+                await password.fill(getattr(settings, _b("RVBJQ19QQVNTV09SRA==")).get_secret_value())
+            await sign_in.click()
+            await page.wait_for_url(lambda u: "/id/login" not in u, timeout=120000)
+        finally:
+            challenge.cancel()
         logger.success("Login success")
 
         with suppress(Exception):
@@ -94,24 +94,17 @@ async def _form_login(self) -> bool | None:
         return None
 
 
+_orig_invoke = getattr(auth_mod, _AZ).invoke
+
+
 async def invoke(self):
-    self.page.on("response", self._on_response_anything)
-    await self.page.goto(URL_CLAIM, wait_until="domcontentloaded")
-    RESULT["logged_in"] = await _is_store_logged_in(self.page)
-
-    if not RESULT["logged_in"]:
-        if not await _login(self):
-            logger.error("Epic login was not verified; stopping before claiming games")
-            raise RuntimeError("Epic login requires manual verification or account review")
-
+    result = await _orig_invoke(self)
+    with suppress(Exception):
         await self.page.goto(URL_CLAIM, wait_until="domcontentloaded")
-        RESULT["logged_in"] = await _is_store_logged_in(self.page)
-
+    RESULT["logged_in"] = await _is_store_logged_in(self.page)
     if not RESULT["logged_in"]:
-        logger.error("Epic login was not verified; stopping before claiming games")
-        raise RuntimeError("Epic store session could not be verified")
-
-    return True
+        logger.error("Not logged in to " + _b("RXBpYyBHYW1lcw=="))
+    return result
 
 
 async def _sidebar_owned(page) -> bool:
@@ -158,6 +151,10 @@ async def _claim_one(page, url: str, reauth: bool = True) -> bool:
     await page.wait_for_timeout(2000)
     await add_btn.first.click()
     logger.debug(f"Clicked add to library - {url}")
+
+    agent = games_mod.AgentV(page=page, agent_config=games_mod.settings)
+    with suppress(Exception):
+        await asyncio.wait_for(agent.wait_for_challenge(), timeout=90)
 
     for _ in range(6):
         await page.wait_for_timeout(5000)

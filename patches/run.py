@@ -5,7 +5,11 @@ import runpy
 import sys
 from pathlib import Path
 
-os.environ.setdefault("GEMINI_API_KEY", "manual-verification-only")
+if not os.environ.get("GEMINI_API_KEY"):
+    os.environ["GEMINI_API_KEY"] = "unused-free-model-mode"
+    import free_provider
+
+    free_provider.install()
 
 import runtime_patch
 
