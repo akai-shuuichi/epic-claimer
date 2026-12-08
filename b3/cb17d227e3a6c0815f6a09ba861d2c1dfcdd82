@@ -1,0 +1,20 @@
+patches/run.py
+  s_64d4265e8a270b::t_318f311b494779 3,8
+  s_64d4265e8a270b::t_f61af2e243812a 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b3cb17d227e3a6c0815f6a09ba861d2c1dfcdd82",
+  "prompts": {},
+  "sessions": {
+    "s_64d4265e8a270b": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "5a299045-ff5f-4723-851a-2ea8e41a833e",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "gaozixiang1 <gaozixiang1@xiaomi.com>"
+    }
+  }
+}
