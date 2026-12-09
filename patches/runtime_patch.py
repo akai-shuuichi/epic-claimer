@@ -38,8 +38,14 @@ RESULT = {"logged_in": False, "claim_failed": False}
 
 
 async def _is_store_logged_in(page) -> bool:
-    with suppress(Exception):
-        return await page.locator("//egs-navigation").get_attribute("isloggedin", timeout=15000) == "true"
+    for _ in range(6):
+        with suppress(Exception):
+            is_logged_in = await page.locator("//egs-navigation").get_attribute(
+                "isloggedin", timeout=5000
+            ) == "true"
+            if is_logged_in:
+                return True
+        await page.wait_for_timeout(3000)
     return False
 
 
