@@ -95,17 +95,24 @@ async def _form_login(self) -> bool | None:
         return None
 
 
-_orig_invoke = getattr(auth_mod, _AZ).invoke
-
-
 async def invoke(self):
-    result = await _orig_invoke(self)
-    with suppress(Exception):
-        await self.page.goto(URL_CLAIM, wait_until="domcontentloaded")
+    self.page.on("response", self._on_response_anything)
+    await self.page.goto(URL_CLAIM, wait_until="domcontentloaded")
     RESULT["logged_in"] = await _is_store_logged_in(self.page)
+
     if not RESULT["logged_in"]:
-        logger.error("Not logged in to " + _b("RXBpYyBHYW1lcw=="))
-    return result
+        if not await _login(self):
+            logger.error("Epic login was not verified; stopping before claiming games")
+            raise RuntimeError("Epic login requires manual verification or account review")
+
+        await self.page.goto(URL_CLAIM, wait_until="domcontentloaded")
+        RESULT["logged_in"] = await _is_store_logged_in(self.page)
+
+    if not RESULT["logged_in"]:
+        logger.error("Epic login was not verified; stopping before claiming games")
+        raise RuntimeError("Epic store session could not be verified")
+
+    return True
 
 
 async def _sidebar_owned(page) -> bool:
