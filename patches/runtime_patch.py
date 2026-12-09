@@ -226,6 +226,35 @@ def install() -> None:
                 logger.warning("HSW reverse unavailable; using visual fallback")
                 return
 
+            if "/checkcaptcha/" in response.url:
+                try:
+                    metadata = await response.json()
+                except Exception:
+                    metadata = None
+                    try:
+                        raw = await response.body()
+                        metadata = json.loads(raw.decode("utf-8"))
+                    except Exception:
+                        try:
+                            request = response.request
+                            replay = await self.page.request.fetch(
+                                response.url,
+                                method=request.method,
+                                headers={"accept": "application/json", "referer": self.page.url},
+                                data=request.post_data_buffer,
+                                timeout=30000,
+                            )
+                            metadata = replay.json()
+                        except Exception as err:
+                            logger.warning(f"checkcaptcha response decode failed: {err}")
+
+                if isinstance(metadata, dict):
+                    captcha_response_type = getattr(challenger_mod, "CaptchaResponse")
+                    self._captcha_response_queue.put_nowait(
+                        captcha_response_type(**metadata)
+                    )
+                    return
+
             await original_task_handler(self, response)
 
         agent_type._task_handler = _task_handler
