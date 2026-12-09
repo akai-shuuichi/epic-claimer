@@ -1,0 +1,24 @@
+.github/workflows/sync.yml
+  s_64d4265e8a270b::t_88864de6f25536 98,103-106
+patches/runtime_patch.py
+  s_64d4265e8a270b::t_c1a7f1511af952 15
+  s_64d4265e8a270b::t_b9965977e4a9ad 125
+  s_64d4265e8a270b::t_f358334460c6bb 54-70
+  s_64d4265e8a270b::t_fa067f81d5d6e6 13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f88bdd86a654b6b04071a0c55178f8f7d882b261",
+  "prompts": {},
+  "sessions": {
+    "s_64d4265e8a270b": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "5a299045-ff5f-4723-851a-2ea8e41a833e",
+        "model": "gpt-6.1-sol"
+      },
+      "human_author": "gaozixiang1 <gaozixiang1@xiaomi.com>"
+    }
+  }
+}
