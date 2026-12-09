@@ -10,7 +10,9 @@ import asyncio
 import re
 import time
 import base64
+import json
 from contextlib import suppress
+from pathlib import Path
 
 from loguru import logger
 
@@ -47,6 +49,23 @@ async def _is_store_logged_in(page) -> bool:
                 return True
         await page.wait_for_timeout(3000)
     return False
+
+
+async def _restore_epic_storage_state(page) -> bool:
+    state_path = Path(__file__).with_name("volumes") / "epic-storage-state.json"
+    if not state_path.exists():
+        return False
+
+    try:
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        cookies = state.get("cookies", [])
+        if cookies:
+            await page.context.add_cookies(cookies)
+        logger.success(f"Restored Epic browser state ({len(cookies)} cookies)")
+        return True
+    except Exception as err:
+        logger.warning(f"Could not restore Epic browser state: {err}")
+        return False
 
 
 async def _login(self) -> bool | None:
@@ -103,6 +122,7 @@ async def _form_login(self) -> bool | None:
 
 async def invoke(self):
     self.page.on("response", self._on_response_anything)
+    await _restore_epic_storage_state(self.page)
     await self.page.goto(URL_CLAIM, wait_until="domcontentloaded")
     RESULT["logged_in"] = await _is_store_logged_in(self.page)
 
