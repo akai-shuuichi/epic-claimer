@@ -76,6 +76,13 @@ class _Response:
         self.parsed = None
         if isinstance(schema, type) and issubclass(schema, BaseModel):
             self.parsed = schema(**_extract_json(self.text))
+            payload = self.parsed.model_dump()
+            for path in payload.get("paths", []) or []:
+                start = path.get("start_point") or path.get("from_point") or path.get("from")
+                end = path.get("end_point") or path.get("to_point") or path.get("to")
+                if isinstance(start, dict) and isinstance(end, dict):
+                    if start.get("x") == end.get("x") and start.get("y") == end.get("y"):
+                        raise ValueError("Drag answer has the same start and end point")
             self.text = self.parsed.model_dump_json()
         elif isinstance(schema, type) and issubclass(schema, enum.Enum):
             values = [str(m.value) for m in schema]
