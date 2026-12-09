@@ -20,6 +20,7 @@ def _imp(x: str):
 
 auth_mod = _imp("c2VydmljZXMuZXBpY19hdXRob3JpemF0aW9uX3NlcnZpY2U=")
 games_mod = _imp("c2VydmljZXMuZXBpY19nYW1lc19zZXJ2aWNl")
+challenger_mod = _imp("aGNhcHRjaGFfY2hhbGxlbmdlci5hZ2VudC5jaGFsbGVuZ2Vy")
 
 def _b(x: str) -> str:
     return base64.b64decode(x).decode()
@@ -186,3 +187,33 @@ def install() -> None:
     getattr(auth_mod, _AZ)._login = _login
     getattr(auth_mod, _AZ).invoke = invoke
     getattr(games_mod, _GS).collect_weekly_games = collect_weekly_games
+
+    agent_type = getattr(challenger_mod, "AgentV")
+    if not getattr(agent_type, "_hsw_response_patch_installed", False):
+        original_task_handler = agent_type._task_handler
+
+        async def _task_handler(self, response):
+            if response.url.endswith("/hsw.js"):
+                try:
+                    api_response = await self.page.request.get(
+                        response.url,
+                        headers={"referer": self.page.url, "accept": "*/*"},
+                        timeout=30000,
+                    )
+                    hsw_text = await api_response.text()
+                    await self.page.evaluate(hsw_text)
+                    is_ready = await self.page.evaluate(
+                        "() => typeof hsw === 'function'"
+                    )
+                    if is_ready:
+                        logger.debug("Injected hsw.js via API request")
+                        return
+                except Exception as err:
+                    logger.warning(f"HSW API fallback failed: {err}")
+                logger.warning("HSW reverse unavailable; using visual fallback")
+                return
+
+            await original_task_handler(self, response)
+
+        agent_type._task_handler = _task_handler
+        agent_type._hsw_response_patch_installed = True
