@@ -244,7 +244,7 @@ def install() -> None:
                                 data=request.post_data_buffer,
                                 timeout=30000,
                             )
-                            metadata = replay.json()
+                            metadata = await replay.json()
                         except Exception as err:
                             logger.warning(f"checkcaptcha response decode failed: {err}")
 
