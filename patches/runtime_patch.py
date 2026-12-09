@@ -80,7 +80,7 @@ async def _form_login(self) -> bool | None:
         sign_in = page.locator("#sign-in")
         challenge = asyncio.create_task(agent.wait_for_challenge())
         try:
-            await sign_in.wait_for(state="visible", timeout=90000)
+            await sign_in.wait_for(state="visible", timeout=240000)
             if not await password.input_value():
                 await password.fill(getattr(settings, _b("RVBJQ19QQVNTV09SRA==")).get_secret_value())
             await sign_in.click()
